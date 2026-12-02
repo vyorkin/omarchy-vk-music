@@ -1299,10 +1299,13 @@ not last: choosing a person is a route to a list, not a section, and a chip at t
 end of a row that scrolls is a chip nobody finds. It opens a screen with the friend
 list — a photo and a name each, clickable — a field for a link, an id or a friend's
 name, and the people opened before. Clicking anybody opens their page: their name,
-how many playlists and tracks they have, a «Назад» button, their playlists in the
-gallery or as rows under a «Плейлисты» heading, and then their own audio as track
-rows under «Треки». The keyboard cursor walks the two bands in that order, the way
-it walks a section's playlists and then its tracks.
+how many playlists and tracks they have, a «Назад» button, and two tabs the way VK
+draws the choice — «Плейлисты · 3» and «Треки · 101», with one band on screen at a
+time. The playlists tab is the gallery or the rows under a «Плейлисты» heading; the
+tracks tab is their own audio as track rows under «Треки». The page opens on the
+playlists, and the keyboard cursor walks only the band its tab has up — a page no
+longer lands in the middle of the audio that used to follow the playlists in one
+scroll. Both arrays arrive with the person, so switching tabs asks VK for nothing.
 
 The two bands page differently, because VK's answers do. A person's playlists come
 in one answer — `audio.getPlaylists` pages by `count`/`offset`, but a filter of

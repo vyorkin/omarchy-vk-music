@@ -193,9 +193,9 @@ TestCase {
     compare(listed.gallery, false)
   }
 
-  // A person's page is their playlists and then their own audio — cards above rows, the
-  // way a section stands. The open playlist is tracks and nothing else, whatever view it
-  // was opened from.
+  // A person's page is two bands under two tabs: the playlists tab is a wall of covers,
+  // the tracks tab is rows and never a wall. The open playlist is tracks and nothing else,
+  // whatever view it was opened from.
   function test_a_person_and_an_open_playlist_are_one_band_each() {
     var person = ListShape.plan({ view: "browse", browseSlug: "person", gridView: true,
       columns: 3, playlists: cards(5) })
@@ -203,15 +203,19 @@ TestCase {
     compare(columnsOf(person), "3")
     compare(person.gallery, true)
     compare(person.showsPlaylists, true)
+    compare(person.items.length, 5)
 
-    var withAudio = ListShape.plan({ view: "browse", browseSlug: "person", gridView: true,
-      columns: 3, playlists: cards(5), tracks: tracks(4, "p") })
-    compare(kinds(withAudio), "playlists,tracks")
-    compare(columnsOf(withAudio), "3,1")
-    compare(withAudio.items.length, 9)
-    compare(ListShape.offsetOf(withAudio, "tracks"), 5)
-    compare(ListShape.slotAt(withAudio, 5).kind, "tracks")
-    compare(ListShape.slotAt(withAudio, 4).list, "playlists")
+    // The tracks tab keeps both arrays in `raw`, so a switch back needs no request, but
+    // the playlists are not drawn: the cursor and the rows are the audio alone.
+    var withAudio = ListShape.plan({ view: "browse", browseSlug: "person", personTab: "tracks",
+      gridView: true, columns: 3, playlists: cards(5), tracks: tracks(4, "p") })
+    compare(kinds(withAudio), "tracks")
+    compare(columnsOf(withAudio), "1")
+    compare(withAudio.items.length, 4)
+    compare(withAudio.gallery, false)
+    compare(withAudio.showsPlaylists, false)
+    compare(ListShape.offsetOf(withAudio, "tracks"), 0)
+    compare(withAudio.raw.playlists.length, 5)
 
     var opened = ListShape.plan({ view: "search", searchMode: "playlists", gridView: true,
       columns: 3, openPlaylist: { id: 7 }, playlistTracks: tracks(6),
@@ -400,7 +404,9 @@ TestCase {
     var cases = [
       { state: {}, lists: "queue" },
       { state: { view: "browse", browseSlug: "main" }, lists: "playlists,tracks" },
-      { state: { view: "browse", browseSlug: "person" }, lists: "playlists,tracks" },
+      { state: { view: "browse", browseSlug: "person" }, lists: "playlists" },
+      { state: { view: "browse", browseSlug: "person", personTab: "playlists" }, lists: "playlists" },
+      { state: { view: "browse", browseSlug: "person", personTab: "tracks" }, lists: "tracks" },
       { state: { view: "browse", browseSlug: "friends" }, lists: "friends,people" },
       { state: { view: "browse", browseSlug: "radiostations" }, lists: "stations" },
       { state: { view: "browse", browseSlug: "artist", artistTab: "albums" }, lists: "playlists" },
@@ -426,7 +432,8 @@ TestCase {
   function test_the_plan_answers_the_sortable_families_of_the_drawn_lists() {
     var cases = [
       { name: "a section", state: { view: "browse", browseSlug: "main" }, families: "playlists,tracks" },
-      { name: "a person", state: { view: "browse", browseSlug: "person" }, families: "playlists,tracks" },
+      { name: "a person's playlists", state: { view: "browse", browseSlug: "person" }, families: "playlists" },
+      { name: "a person's tracks", state: { view: "browse", browseSlug: "person", personTab: "tracks" }, families: "tracks" },
       { name: "an artist's albums", state: { view: "browse", browseSlug: "artist", artistTab: "albums" }, families: "playlists" },
       { name: "an artist's tracks", state: { view: "browse", browseSlug: "artist", artistTab: "tracks" }, families: "tracks" },
       { name: "My Music's playlists", state: { view: "browse", browseSlug: "all", myMusicTab: "playlists" }, families: "playlists" },
@@ -474,6 +481,8 @@ TestCase {
       { view: "queue", queue: tracks(4, "q") },
       { view: "browse", browseSlug: "friends", friends: cards(2), people: cards(3), gridView: true },
       { view: "browse", browseSlug: "person", playlists: cards(2), tracks: tracks(3, "p") },
+      { view: "browse", browseSlug: "person", personTab: "tracks",
+        playlists: cards(2), tracks: tracks(3, "p") },
       { view: "browse", browseSlug: "radiostations", stations: [{ id: 1, name: "Да" }] },
       { view: "browse", browseSlug: "artist", artistTab: "albums", playlists: cards(2), tracks: tracks(3, "a") },
       { view: "browse", browseSlug: "artist", artistTab: "tracks", playlists: cards(2), tracks: tracks(3, "a") },
@@ -659,6 +668,8 @@ TestCase {
       { view: "queue", queue: tracks(4, "q") },
       { view: "browse", browseSlug: "friends", friends: cards(2), people: cards(3), gridView: true, columns: 4 },
       { view: "browse", browseSlug: "person", playlists: cards(2), tracks: tracks(3, "p"), gridView: true, columns: 3 },
+      { view: "browse", browseSlug: "person", personTab: "tracks",
+        playlists: cards(2), tracks: tracks(3, "p"), gridView: true, columns: 3 },
       { view: "browse", browseSlug: "radiostations", stations: [{ id: 1, name: "Джаз" }] },
       { view: "search", searchState: "results", queryLength: 3, results: tracks(3, "r") },
       { view: "search", searchMode: "artists", searchState: "results", queryLength: 3,

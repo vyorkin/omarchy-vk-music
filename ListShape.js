@@ -164,6 +164,11 @@ function plan(state) {
   // tracks — and its tab decides which one is on screen. The tracks are the page's own
   // reason for existing, so that is where it opens.
   var myMusicTab = String(s.myMusicTab || "tracks") === "playlists" ? "playlists" : "tracks"
+  // A person's page holds two bands as well — their playlists and their own audio — and
+  // one tab chooses which is on screen. The page opens on the playlists, the band VK puts
+  // first; the raw arrays keep both, so a switch needs no request. Same rule as the
+  // artist page and «Моя музыка».
+  var personTab = String(s.personTab || "playlists") === "tracks" ? "tracks" : "playlists"
   var searchMode = String(s.searchMode || "tracks")
   // The artists box answers in songs or in artist cards. The songs scope is a track search
   // that resolved to an artist, so it draws the track vocabulary: results, recent queries
@@ -248,11 +253,14 @@ function plan(state) {
     append(built, "queue", "queue", KINDS.queue, lists.queue, 1)
   } else if (view === "browse") {
     if (browseSlug === "person") {
-      append(built, "person", "playlists", KINDS.playlists, lists.playlists, columns)
-      // A person's own audio stands under their playlists the way a section's tracks
-      // stand under its playlists: cards first, rows after them, one cursor order.
-      append(built, "person", "tracks", KINDS.tracks, lists.tracks, 1)
-      gallery = gridView && lists.playlists.length > 0
+      // One band at a time, decided by the tab: the delegates, the cursor and the counts
+      // read this answer, and the raw arrays keep both so a switch draws the other.
+      if (personTab === "playlists") {
+        append(built, "person", "playlists", KINDS.playlists, lists.playlists, columns)
+        gallery = gridView && lists.playlists.length > 0
+      } else {
+        append(built, "person", "tracks", KINDS.tracks, lists.tracks, 1)
+      }
     } else if (browseSlug === "friends") {
       append(built, "friends", "friends", KINDS.friends, lists.friends, friendsGallery ? columns : 1)
       append(built, "friends", "people", KINDS.people, lists.people, recentGallery ? columns : 1)
@@ -292,10 +300,15 @@ function plan(state) {
       gallery = gridView && lists.playlists.length > 0
     }
     if (browseSlug !== "radiostations") {
-      if (browseSlug === "friends" || browseSlug === "person") {
+      if (browseSlug === "friends") {
         // People are drawn as cards or as rows as well, so the switch means the same thing
-        // on the friends page and on a person's page as it does for playlists.
+        // on the friends page as it does for playlists.
         showsPlaylists = true
+      } else if (browseSlug === "person") {
+        // A person's switch says how their playlists are drawn, so it belongs to the
+        // playlists tab: on the tracks tab it would flip a wall nobody can see.
+        showsPlaylists = personTab === "playlists"
+          && (browseLoading || lists.playlists.length > 0)
       } else if (browseSlug === "artist") {
         // The switch says how playlists are drawn, and the tracks tab has no playlists:
         // two cells that flip a wall nobody can see are dead controls, not a choice.

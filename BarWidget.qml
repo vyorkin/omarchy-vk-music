@@ -112,6 +112,10 @@ Panel {
     // binding is the staleness this file has been bitten by before.
     root.openPlaylist ? "playlist" : "",
     root.person ? "person" : "",
+    // Which of a person's two bands is on screen. A tab is a page as far as the list is
+    // concerned: the offset the playlists band had belongs to rows the tracks band no
+    // longer draws, and keeping it would open the other band at its end.
+    root.browseSlug === "person" ? root.personTab : "",
     root.artist ? "artist" : "",
     // Which of the artist page's two bands is on screen. A tab is a page as far as the
     // list is concerned: the scroll offset the other band had belongs to rows that are
@@ -1050,6 +1054,13 @@ Panel {
   // total, so the button knows without a round trip that comes back empty.
   property bool personTracksMore: false
   property int personTracksTotal: 0
+  // A person's page is two bands and one tab: their playlists, and their own audio. Only
+  // the band on screen is the list the cursor walks, so a page never opens in the middle
+  // of the other one — the scroll that used to land on the tracks under the playlists.
+  // Both arrays arrive with the same answer, so switching needs no request. The page
+  // opens on the playlists, the band VK puts first and the one the friends page is a way
+  // into.
+  property string personTab: "playlists"
   property string personQuery: ""
   // «/» filters the list in front of you rather than searching VK: vim's search
   // inside the open buffer. It applies to whatever the panel is showing, and it is
@@ -1805,6 +1816,7 @@ Panel {
     state.browseLoading = session.loading("browse") || session.loading("favorites")
     state.artistTab = root.artistTab
     state.myMusicTab = root.myMusicTab
+    state.personTab = root.personTab
     state.filter = root.filter
     // The recent queries and the recent people arrive with the status rather than from a
     // fetch, so they are not the store's to keep.
@@ -2410,8 +2422,8 @@ Panel {
   function playBrowseTrack(index) {
     // The section page is the list; the queue becomes that page, in its own order. An
     // artist page is the same list with a different place behind it, so a playlist of the
-    // popular tracks still knows where it came from. A person's page is their audio once
-    // their playlists end, and the queue starts from there.
+    // popular tracks still knows where it came from. A person's tracks tab is their audio
+    // and nothing else, and the queue starts from there.
     if (root.browseSlug === "artist" && root.artist) {
       root.playList(root.tracks, index, "artist", String(root.artist.id || ""),
         root.browseTitle !== "" ? root.browseTitle : root.t("Исполнитель"))
@@ -2576,6 +2588,7 @@ Panel {
     session.put("personPlaylists", [])
     root.personTracksMore = false
     root.personTracksTotal = 0
+    root.personTab = "playlists"
     // The previous person's playlists must not linger under the new name.
     session.put("playlists", [])
     root.browseSlug = "person"
@@ -2631,6 +2644,7 @@ Panel {
     session.put("personPlaylists", [])
     root.personTracksMore = false
     root.personTracksTotal = 0
+    root.personTab = "playlists"
     // Back to the people the page was opened from. Leaving the slug on «person» with
     // nobody in it is what made the header say «Человек не найден» after a step back
     // instead of showing the list again — the page's own «Назад» button had the same
@@ -2712,6 +2726,27 @@ Panel {
     if (root.myMusicTab === next) return
     root.myMusicTab = next
     root.cursor = -1
+  }
+
+  // A person's two bands, by the same rule as «Моя музыка»'s: the tab that leaves the
+  // screen takes the cursor with it, and `pageKey` resets the scroll for the one that
+  // arrives. Both arrays came with the person, so a switch asks VK for nothing.
+  function setPersonTab(tab) {
+    var next = tab === "playlists" ? "playlists" : "tracks"
+    if (root.personTab === next) return
+    root.personTab = next
+    root.cursor = -1
+  }
+
+  // A band's name with what it holds: «Плейлисты · 3», «Треки · 101». The tracks count
+  // is VK's total for the person, not the rows fetched so far — the same number the tab
+  // stands for while «Ещё» grows the list.
+  function personTabLabel(tab) {
+    var name = root.t(tab === "playlists" ? "Плейлисты" : "Треки")
+    var count = tab === "playlists"
+      ? root.personPlaylists.length
+      : root.personTracksTotal
+    return count > 0 ? name + " · " + count : name
   }
 
   // A band's name with what it holds, when it holds anything: «Плейлисты · 3». A count of
@@ -5016,6 +5051,8 @@ Panel {
       if (root.openPlaylist !== null) return
       var person = root.view === "browse" && root.browseSlug === "person"
       if (person) {
+        // The playlists band arrives whole, so only the tracks tab has more to fetch.
+        if (root.personTab !== "tracks") return
         if (!root.personTracksMore || session.loading("personTracksMore")) return
       } else {
         if (root.view !== "search") return
@@ -5438,6 +5475,46 @@ Panel {
           text: root.myMusicTabLabel("tracks")
           selected: root.myMusicTab === "tracks"
           onClicked: root.setMyMusicTab("tracks")
+        }
+      }
+
+      // A person's page holds two bands — their playlists and their own audio — and these
+      // two cells choose which one the list under them shows. The counts are in the labels,
+      // the way VK draws the same choice: «Плейлисты · 3», «Треки · 101».
+      PanelSeparator {
+        Layout.fillWidth: true
+        foreground: root.textColor
+        visible: personTabs.visible
+      }
+
+      RowLayout {
+        id: personTabs
+        Layout.fillWidth: true
+        spacing: 0
+        // Only on a person's page, and only when no playlist is open over it: an opened
+        // playlist replaces this list, and a tab for a band that is not there is a control
+        // that does nothing.
+        visible: root.view === "browse" && root.browseSlug === "person"
+          && root.openPlaylist === null
+
+        BarCell {
+          Layout.fillWidth: true
+          Layout.preferredWidth: 0
+          Layout.minimumWidth: 0
+          Layout.preferredHeight: root.barCellHeight
+          text: root.personTabLabel("playlists")
+          selected: root.personTab === "playlists"
+          onClicked: root.setPersonTab("playlists")
+        }
+
+        BarCell {
+          Layout.fillWidth: true
+          Layout.preferredWidth: 0
+          Layout.minimumWidth: 0
+          Layout.preferredHeight: root.barCellHeight
+          text: root.personTabLabel("tracks")
+          selected: root.personTab === "tracks"
+          onClicked: root.setPersonTab("tracks")
         }
       }
 
@@ -5900,12 +5977,13 @@ Panel {
           }
         }
 
-        // A person's page holds two bands — their playlists and then their own audio —
-        // and the status bar already names the page, so the band says what it is.
+        // A person's page holds two bands under two tabs, so this heading belongs to the
+        // playlists tab: on the tracks tab it would name a wall that is not there.
         PanelSectionHeader {
           text: root.t("Плейлисты")
           foreground: root.dim
-          visible: root.browseSlug === "person" && root.playlists.length > 0
+          visible: root.browseSlug === "person" && root.personTab === "playlists"
+            && root.playlists.length > 0
         }
 
         // The sections are out of the scroll (see above): the list starts with what the
@@ -6036,8 +6114,9 @@ Panel {
               : root.t("Популярные треки")
           foreground: root.dim
           // The band's name is the tab's second line: «Популярные треки» until «Все
-          // треки» widens it, and on an artist page only while the tracks tab is up.
-          visible: (root.browseSlug === "person"
+          // треки» widens it, and on a person's or an artist's page only while the
+          // tracks tab is up.
+          visible: ((root.browseSlug === "person" && root.personTab === "tracks")
             || (root.browseSlug === "artist" && root.artistTab === "tracks"))
             && root.tracks.length > 0
         }
@@ -6573,9 +6652,10 @@ Panel {
         x: root.cardInset
         width: scroller.width - 2 * root.cardInset
         leftAlign: true
-        // A section pages by the cursor VK handed back; a person's page pages by the
+        // A section pages by the cursor VK handed back; a person's tracks tab pages by the
         // offset of the audio it already holds, and the counts say whether a page is
-        // left. A person's playlists arrive whole, so this button never speaks for them.
+        // left. A person's playlists arrive whole, so this button never speaks for them
+        // and stays away from their playlists tab.
         // An artist's whole list pages here too: under the last row it belongs to, not
         // in the header above a band it does not describe. So does «Моя музыка»'s track
         // page — but not while its playlists tab is on: pressed there, it would fetch
@@ -6583,7 +6663,8 @@ Panel {
         // back with playlists and no rows yet still pages, so the button is the browse
         // page's, not the row band's: an open playlist covers the page and has its own.
         visible: root.view === "browse" && root.openPlaylist === null
-          && (root.browseSlug === "person" ? root.personTracksMore
+          && (root.browseSlug === "person"
+            ? (root.personTab === "tracks" && root.personTracksMore)
             : (root.browseSlug === "artist"
               ? (root.artistTab === "tracks" && root.artistAllTracks && root.artistTracksMore)
               : (root.browseSlug === "all" && root.myMusicTab !== "tracks"
@@ -8387,12 +8468,15 @@ Panel {
           if (root.listPlan().showsPlaylists) root.setPlaylistView(root.gridView ? "list" : "grid")
           return
         }
-        // The two bands of «Моя музыка», because a page that needs a mouse to reach half of
-        // what it holds is a page whose keys stop at the first half. Every other page has
-        // one band, so the key does nothing there.
+        // The two bands of «Моя музыка» and of a person's page, because a page that needs
+        // a mouse to reach half of what it holds is a page whose keys stop at the first
+        // half. Every other page has one band, so the key does nothing there.
         if (character === "t") {
-          if (root.view === "browse" && root.browseSlug === "all" && root.openPlaylist === null) {
-            root.setMyMusicTab(root.myMusicTab === "playlists" ? "tracks" : "playlists")
+          if (root.view === "browse" && root.openPlaylist === null) {
+            if (root.browseSlug === "all")
+              root.setMyMusicTab(root.myMusicTab === "playlists" ? "tracks" : "playlists")
+            else if (root.browseSlug === "person")
+              root.setPersonTab(root.personTab === "playlists" ? "tracks" : "playlists")
           }
           return
         }
