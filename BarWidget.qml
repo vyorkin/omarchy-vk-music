@@ -5012,8 +5012,11 @@ Panel {
       // From the header's own top: the air under the heading is the distance down
       // from there to the grid. Not the content item — the header sits at a negative
       // y inside it, so every band in the header maps below zero there and this answer
-      // would be a constant zero.
-      var top = gallery.mapToItem(listColumn, 0, 0).y
+      // would be a constant zero. The header is its own component, so its id is not in
+      // this scope: ask the scroller for the item it created.
+      var header = scroller.headerItem
+      if (!header) return 0
+      var top = gallery.mapToItem(header, 0, 0).y
       return top > 0 ? top : 0
     }
     // The height the scroller would take if it simply filled the column: what is left
