@@ -166,6 +166,37 @@ TestCase {
     compare(lists.loading("queue"), true)
   }
 
+  // A newer fetch on the same page with another flag supersedes the old one, and the old
+  // fetch's flag must go with it: the stale answer is dropped, so it can never clear the
+  // flag itself, and a section's `browse` left behind after opening an artist is a loading
+  // line that runs for the rest of the session.
+  function test_another_flag_on_the_same_guard_clears_the_old_flag() {
+    var lists = loaded()
+    var section = lists.begin("browse")
+    var artist = lists.begin("browse", "artist")
+    compare(lists.loading("browse"), false)
+    compare(lists.loading("artist"), true)
+    verify(lists.anyLoading())
+    compare(lists.accept(section), false)
+    compare(lists.accept(artist), true)
+    verify(!lists.anyLoading())
+  }
+
+  // `cancel()` is the other way a fetch is abandoned (a search mode switch, leaving a
+  // playlist): it has to clear the flag of the token it retires, not just its stamp.
+  function test_cancel_clears_the_flag_of_the_token_it_retires() {
+    var lists = loaded()
+    var search = lists.begin("search")
+    var queue = lists.begin("queue")
+    lists.cancel("search")
+    compare(lists.loading("search"), false)
+    compare(lists.loading("queue"), true)
+    verify(lists.anyLoading())
+    compare(lists.accept(search), false)
+    compare(lists.accept(queue), true)
+    verify(!lists.anyLoading())
+  }
+
   // A page is one guard with several flags: «Ещё» and an opened playlist both belong to the
   // browse page, so walking away from it cancels them without touching the queue's fetch.
   function test_a_guard_covers_the_flags_of_its_page() {

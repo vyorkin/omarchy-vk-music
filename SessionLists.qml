@@ -62,6 +62,10 @@ QtObject {
   // different lists but cancel one another, because the user has moved on to another page.
   property var _flags: ({})
   property var _tokens: ({})
+  // The one token still wanted per guard, with the flag it owns. One guard can carry
+  // several flags (`browse`, `artist`, `artistTracks`, …), so the token a newer fetch
+  // superseded is the only place that remembers which flag has to go with it.
+  property var _current: ({})
 
   // The order the reader chose, one per family of list (`Sort.modes`). It is a choice, not
   // a fact of the session, so it survives `reset()`; what does not survive is the arrival
@@ -159,6 +163,15 @@ QtObject {
     for (var key in session._tokens) tokens[key] = session._tokens[key]
     tokens[name] = token.stamp
     session._tokens = tokens
+    // A fetch with another flag on the same page has just been superseded: its answer
+    // will be dropped, so it cannot be the one to clear its flag. A fetch with the same
+    // flag leaves the flag to the newer token.
+    var previous = session._current[name]
+    if (previous && previous.flag !== token.flag) session.setLoading(previous.flag, false)
+    var current = ({})
+    for (var guardName in session._current) current[guardName] = session._current[guardName]
+    current[name] = token
+    session._current = current
     session.setLoading(token.flag, true)
     return token
   }
@@ -168,7 +181,6 @@ QtObject {
   // because the fetch that superseded it owns the flag now.
   function accept(token) {
     if (!session.current(token)) return false
-    session.setLoading(token.flag, false)
     session.cancel(token.guard)
     return true
   }
@@ -177,7 +189,6 @@ QtObject {
   // answer did not arrive, which is the half that used to be forgotten.
   function fail(token) {
     if (!session.current(token)) return false
-    session.setLoading(token.flag, false)
     session.cancel(token.guard)
     return true
   }
@@ -192,6 +203,14 @@ QtObject {
   // while its request was in flight.
   function cancel(guard) {
     var name = String(guard)
+    var live = session._current[name]
+    if (live) {
+      var current = ({})
+      for (var guardName in session._current) current[guardName] = session._current[guardName]
+      delete current[name]
+      session._current = current
+      session.setLoading(live.flag, false)
+    }
     var tokens = ({})
     for (var key in session._tokens) tokens[key] = session._tokens[key]
     tokens[name] = (tokens[name] || 0) + 1
@@ -201,7 +220,9 @@ QtObject {
   // Nothing is loading, and no answer still in flight is wanted. Stepping back from a page
   // means both: the flag has to go, and the answer must not paint the page it left.
   function clearLoading() {
-    for (var name in session._flags) session.cancel(name)
+    var guards = []
+    for (var guard in session._current) guards.push(guard)
+    for (var i = 0; i < guards.length; i++) session.cancel(guards[i])
     session._flags = ({})
   }
 
@@ -299,6 +320,7 @@ QtObject {
     session.emptySectionTries = 0
     session._flags = ({})
     session._tokens = ({})
+    session._current = ({})
     // The lists are empty, and the ranks they had would place the next session's items at
     // ranks they never arrived at. The chosen order stays: it is the panel's preference,
     // not a fact about an account.
